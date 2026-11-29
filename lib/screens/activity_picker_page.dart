@@ -82,6 +82,17 @@ class _ActivityPickerPageState extends State<ActivityPickerPage> {
           ),
           body: Column(
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => _createActivity(context, date),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Create a new activity'),
+                  ),
+                ),
+              ),
               if (tags.isNotEmpty)
                 SizedBox(
                   height: 49,
@@ -110,17 +121,10 @@ class _ActivityPickerPageState extends State<ActivityPickerPage> {
                 ),
               Expanded(
                 child: store.activities.isEmpty
-                    ? EmptyState(
+                    ? const EmptyState(
                         icon: Icons.lightbulb_outline_rounded,
                         title: 'No activity ideas yet',
-                        message:
-                            'Create an idea first, then it will appear here '
-                            'when its dates and slots fit.',
-                        action: FilledButton.icon(
-                          onPressed: () => _createActivity(context),
-                          icon: const Icon(Icons.add_rounded),
-                          label: const Text('New activity'),
-                        ),
+                        message: 'Create your first activity for this day.',
                       )
                     : rows.isEmpty
                     ? EmptyState(
@@ -134,19 +138,9 @@ class _ActivityPickerPageState extends State<ActivityPickerPage> {
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
-                        itemCount: rows.length + 1,
+                        itemCount: rows.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
-                          if (index == rows.length) {
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: OutlinedButton.icon(
-                                onPressed: () => _createActivity(context),
-                                icon: const Icon(Icons.add_rounded),
-                                label: const Text('Create another activity'),
-                              ),
-                            );
-                          }
                           final activity = rows[index];
                           final problem = store.fitProblem(
                             activity,
@@ -189,11 +183,31 @@ class _ActivityPickerPageState extends State<ActivityPickerPage> {
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   }
 
-  Future<void> _createActivity(BuildContext context) async {
-    await Navigator.push<String>(
+  Future<void> _createActivity(BuildContext context, DateTime date) async {
+    final id = await Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (_) => ActivityFormPage(store: widget.store)),
+      MaterialPageRoute(
+        builder: (_) =>
+            ActivityFormPage(store: widget.store, initialDate: date),
+      ),
     );
+    if (id == null || !context.mounted) return;
+    final activity = widget.store.activityById(id);
+    if (activity == null) return;
+    final problem = widget.store.fitProblem(
+      activity,
+      widget.weekStart,
+      widget.slotIndex,
+    );
+    if (problem != null) {
+      setState(() => _tagFilter = null);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Activity saved. $problem')));
+      return;
+    }
+    widget.store.assign(activity, widget.weekStart, widget.slotIndex);
+    Navigator.pop(context, activity);
   }
 }
 

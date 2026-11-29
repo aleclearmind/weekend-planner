@@ -7,10 +7,16 @@ import '../planner_store.dart';
 import '../widgets.dart';
 
 class ActivityFormPage extends StatefulWidget {
-  const ActivityFormPage({required this.store, this.activity, super.key});
+  const ActivityFormPage({
+    required this.store,
+    this.activity,
+    this.initialDate,
+    super.key,
+  });
 
   final PlannerStore store;
   final ActivityIdea? activity;
+  final DateTime? initialDate;
 
   @override
   State<ActivityFormPage> createState() => _ActivityFormPageState();
@@ -59,13 +65,17 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
           '',
     );
     _urlController = TextEditingController(text: activity?.url ?? '');
-    _rangeKind = activity?.rangeKind ?? DateRangeKind.anytime;
-    _firstDate = activity?.firstDate ?? addDays(now, 90);
+    _rangeKind =
+        activity?.rangeKind ??
+        (widget.initialDate == null
+            ? DateRangeKind.anytime
+            : DateRangeKind.exact);
+    _firstDate = activity?.firstDate ?? widget.initialDate ?? addDays(now, 90);
     _secondDate =
         activity?.secondDate ??
-        (activity == null
+        (activity == null && widget.initialDate == null
             ? addDays(now, 180)
-            : addDays(activity.firstDate, 30));
+            : addDays(_firstDate, 30));
     _firstDateController = TextEditingController(text: isoDate(_firstDate));
     _secondDateController = TextEditingController(text: isoDate(_secondDate));
     _startDay = activity?.startDay;
@@ -726,11 +736,12 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
       return;
     }
 
+    final id =
+        widget.activity?.id ??
+        'activity-${DateTime.now().microsecondsSinceEpoch}';
     widget.store.saveActivity(
       ActivityIdea(
-        id:
-            widget.activity?.id ??
-            'activity-${DateTime.now().microsecondsSinceEpoch}',
+        id: id,
         name: name,
         rangeKind: _rangeKind,
         firstDate: dateOnly(firstDate),
@@ -754,7 +765,14 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
             : null,
       ),
     );
-    Navigator.pop(context, _editing ? 'updated' : 'created');
+    Navigator.pop(
+      context,
+      widget.initialDate != null
+          ? id
+          : _editing
+          ? 'updated'
+          : 'created',
+    );
   }
 
   Future<void> _confirmDelete() async {

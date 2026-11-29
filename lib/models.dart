@@ -538,7 +538,7 @@ DateTime dateOnly(DateTime value) =>
     DateTime(value.year, value.month, value.day);
 
 DateTime addDays(DateTime value, int days) =>
-    dateOnly(value).add(Duration(days: days));
+    DateTime(value.year, value.month, value.day + days);
 
 String isoDate(DateTime value) =>
     '${value.year.toString().padLeft(4, '0')}-'

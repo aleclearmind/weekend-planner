@@ -151,6 +151,31 @@ void main() {
     expect(store.assignmentAt(weekStart, 0)?.activityId, 'walk');
   });
 
+  testWidgets('creating from a slot uses that day and assigns on save', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await PlannerStore.load();
+    final week = DateTime(2027, 1, 4);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ActivityPickerPage(store: store, weekStart: week, slotIndex: 1),
+      ),
+    );
+    await tester.tap(find.text('Create a new activity'));
+    await tester.pumpAndSettle();
+    expect(find.text('Exact 2027-01-09'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Activity name'),
+      'Market',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(store.activities.single.rangeKind, DateRangeKind.exact);
+    expect(store.activities.single.firstDate, DateTime(2027, 1, 9));
+    expect(store.assignmentAt(week, 1)?.activityId, store.activities.single.id);
+  });
+
   testWidgets('activity picker filters ideas by tag', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final store = await PlannerStore.load();

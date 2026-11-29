@@ -25,7 +25,8 @@ Claude Design mockup and runs on Android and the web.
 - Supports `anytime`, `within`, `between`, and `exact` activity date
   constraints. Dates are directly editable as `YYYY-MM-DD`, with quick
   deadlines for one week, one to three months, one year, and the next season.
-  New activities default to `anytime`.
+  Creating an activity from a slot preselects its exact date and assigns it
+  on save when it fits. Creating from Activities defaults to `anytime`.
 - Lets activities optionally require any day of the week, a time of day, or
   both, such as Friday night or Wednesday night.
 - Autocompletes reusable activity tags and filters ideas by tag both in the
