@@ -23,8 +23,8 @@
         pname = "weekend-planner";
         version = "1.0.0";
         flutter = pkgs.flutter;
-        jdk = pkgs.jdk17;
-        gradle = pkgs.gradle_8;
+        jdk = pkgs.jdk21;
+        gradle = pkgs.gradle_9;
 
         androidComposition = pkgs.androidenv.composeAndroidPackages {
           platformVersions = [
@@ -171,7 +171,7 @@
           dontFixup = true;
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-n9c1stUr1BtKG++UQW2g2GJ2mgos4lFiFAzvidPHpFA=";
+          outputHash = "sha256-fRgYz7sfvn89P9PwHPlOV9J/qoYht9rK9ZmG0HTY3nk=";
         };
 
         gradleRepo = pkgs.stdenvNoCC.mkDerivation {
@@ -210,7 +210,7 @@
           dontFixup = true;
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-oHK7u+9yCJ/SeovR9tJAtrxbers+fjnXbqN3vdqqxZ8=";
+          outputHash = "sha256-QvVDR7lccVoCmt23BscPMXvA9UDJLC5lDaKZyQG3Zfs=";
         };
 
         apk = pkgs.stdenv.mkDerivation {
