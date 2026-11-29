@@ -141,30 +141,25 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (value) => setState(() => _tabIndex = value),
-        destinations: [
-          const NavigationDestination(
+        destinations: const [
+          NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined),
             selectedIcon: Icon(Icons.calendar_month_rounded),
             label: 'Planner',
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.lightbulb_outline_rounded),
             selectedIcon: Icon(Icons.lightbulb_rounded),
             label: 'Activities',
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.group_outlined),
             selectedIcon: Icon(Icons.group_rounded),
             label: 'People',
           ),
           NavigationDestination(
-            icon: _InboxIcon(
-              count: widget.store.inbox.where((item) => !item.imported).length,
-            ),
-            selectedIcon: _InboxIcon(
-              count: widget.store.inbox.where((item) => !item.imported).length,
-              selected: true,
-            ),
+            icon: Icon(Icons.inbox_outlined),
+            selectedIcon: Icon(Icons.inbox_rounded),
             label: 'Inbox',
           ),
         ],
@@ -190,18 +185,4 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       MaterialPageRoute(builder: (_) => SettingsPage(store: widget.store)),
     );
   }
-}
-
-class _InboxIcon extends StatelessWidget {
-  const _InboxIcon({required this.count, this.selected = false});
-
-  final int count;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) => Badge(
-    isLabelVisible: count > 0,
-    label: Text(count > 99 ? '99+' : '$count'),
-    child: Icon(selected ? Icons.inbox_rounded : Icons.inbox_outlined),
-  );
 }

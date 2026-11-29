@@ -79,13 +79,12 @@ class FeedEntryDetailPage extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 10),
-            Text(
-              'For iCalendar entries this date comes from DTSTART. RSS and '
-              'Atom do not have a standard event-date field, so their date '
-              'may be inferred from the entry.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            if (item.description case final description?
+                when description.isNotEmpty) ...[
+              const SizedBox(height: 22),
+              const SectionLabel('Description'),
+              SelectableText(description),
+            ],
             if (item.link.trim().isNotEmpty) ...[
               const SizedBox(height: 22),
               const SectionLabel('Source page'),

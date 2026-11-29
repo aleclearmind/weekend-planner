@@ -40,10 +40,11 @@ class _FetchedFeed {
 }
 
 class _LinkedEventData {
-  const _LinkedEventData({this.date, this.locationName});
+  const _LinkedEventData({this.date, this.locationName, this.description});
 
   final DateTime? date;
   final String? locationName;
+  final String? description;
 }
 
 class _DiscoveredFeedLink {
@@ -1144,10 +1145,12 @@ class PlannerStore extends ChangeNotifier {
 
     final items = <RssInboxItem>[];
     Map<String, String>? event;
+    var componentDepth = 0;
     for (final line in unfolded) {
       final normalized = line.trim();
       if (normalized.toUpperCase() == 'BEGIN:VEVENT') {
         event = <String, String>{};
+        componentDepth = 0;
         continue;
       }
       if (normalized.toUpperCase() == 'END:VEVENT') {
@@ -1163,6 +1166,13 @@ class PlannerStore extends ChangeNotifier {
             _firstHttpUrl(values['DESCRIPTION'] ?? '') ??
             '';
         final location = _nonEmptyIcs(values['LOCATION']);
+        final plain = _nonEmptyIcs(values['DESCRIPTION']);
+        final alternate = _descriptionText(
+          _nonEmptyIcs(values['X-ALT-DESC']) ?? '',
+        );
+        final description = alternate.length > (plain?.length ?? 0)
+            ? alternate
+            : plain;
         final stable = uid == null || uid.isEmpty
             ? '$rawTitle|${eventDate.toIso8601String()}|$rawUrl'
             : uid;
@@ -1177,11 +1187,21 @@ class PlannerStore extends ChangeNotifier {
             startPart: inferDayPart(eventDate),
             slotLength: 1,
             locationName: location,
+            description: description,
           ),
         );
         continue;
       }
       if (event == null) continue;
+      if (normalized.toUpperCase().startsWith('BEGIN:')) {
+        componentDepth++;
+        continue;
+      }
+      if (normalized.toUpperCase().startsWith('END:')) {
+        if (componentDepth > 0) componentDepth--;
+        continue;
+      }
+      if (componentDepth > 0) continue;
       final separator = line.indexOf(':');
       if (separator <= 0) continue;
       final name = line.substring(0, separator).split(';').first.toUpperCase();
@@ -1710,12 +1730,18 @@ class PlannerStore extends ChangeNotifier {
   }) async {
     final rawTitle = _textOf(node, 'title').trim();
     final title = normalizeAllCapsTitle(rawTitle);
-    final description = [
-      _textOf(node, 'description'),
-      _textOf(node, 'summary'),
-      _textOf(node, 'content'),
-      _textOf(node, 'encoded'),
-    ].join(' ');
+    final descriptions = [
+      for (final field in node.childElements)
+        if (const {
+          'description',
+          'summary',
+          'content',
+          'encoded',
+        }.contains(field.name.local))
+          _descriptionText(
+            field.childElements.isEmpty ? field.innerText : field.innerXml,
+          ),
+    ].where((text) => text.isNotEmpty).toList();
     final publicationDate = _firstParsedFeedTimestamp([
       _textOf(node, 'pubDate'),
       _textOf(node, 'published'),
@@ -1741,7 +1767,7 @@ class PlannerStore extends ChangeNotifier {
         declaredEventDate ??
         _extractWrittenEventDate([
           rawTitle,
-          description,
+          ...descriptions,
         ], reference: publicationDate);
     if (_isHttpUrl(link) &&
         (eventDate == null ||
@@ -1749,6 +1775,9 @@ class PlannerStore extends ChangeNotifier {
       final linkedData = await _eventDataFromLinkedPage(link);
       eventDate ??= linkedData.date;
       locationName ??= linkedData.locationName;
+      if (linkedData.description case final description?) {
+        descriptions.add(description);
+      }
     }
     if (eventDate == null) {
       skippedIds.add(itemId);
@@ -1764,7 +1793,9 @@ class PlannerStore extends ChangeNotifier {
       );
       return null;
     }
+    descriptions.sort((a, b) => b.length.compareTo(a.length));
     return RssInboxItem(
+      description: descriptions.firstOrNull,
       id: itemId,
       feedId: feed.id,
       source: feed.name,
@@ -1825,7 +1856,14 @@ class PlannerStore extends ChangeNotifier {
             object['location'] ?? object['Location'],
           );
           if (date != null || locationName != null) {
-            return _LinkedEventData(date: date, locationName: locationName);
+            final description = object['description'];
+            return _LinkedEventData(
+              date: date,
+              locationName: locationName,
+              description: description is String
+                  ? _descriptionText(description)
+                  : null,
+            );
           }
         }
       } on FormatException {
@@ -1898,6 +1936,21 @@ class PlannerStore extends ChangeNotifier {
       _cleanLocationText(address ?? ''),
     ].whereType<String>().toSet().toList();
     return parts.isEmpty ? null : parts.join(', ');
+  }
+
+  static String _descriptionText(String value) {
+    final fragment = html_parser.parseFragment(value);
+    for (final element in fragment.querySelectorAll('script, style')) {
+      element.remove();
+    }
+    for (final element in fragment.querySelectorAll('p, div, br, li')) {
+      element.append(html_dom.Text('\n'));
+    }
+    return (fragment.text ?? '')
+        .replaceAll(RegExp(r'[^\S\n]+'), ' ')
+        .replaceAll(RegExp(r' *\n *'), '\n')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+        .trim();
   }
 
   static String? _cleanLocationText(String value) {

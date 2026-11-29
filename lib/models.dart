@@ -393,6 +393,7 @@ class RssInboxItem {
     required this.startPart,
     required this.slotLength,
     this.locationName,
+    this.description,
     this.imported = false,
   });
 
@@ -405,6 +406,7 @@ class RssInboxItem {
   final DayPart startPart;
   final int slotLength;
   final String? locationName;
+  final String? description;
   final bool imported;
 
   RssInboxItem copyWith({String? source, bool? imported}) => RssInboxItem(
@@ -417,6 +419,7 @@ class RssInboxItem {
     startPart: startPart,
     slotLength: slotLength,
     locationName: locationName,
+    description: description,
     imported: imported ?? this.imported,
   );
 
@@ -430,6 +433,7 @@ class RssInboxItem {
     'startPart': startPart.name,
     'slotLength': slotLength,
     'locationName': locationName,
+    'description': description,
     'imported': imported,
   };
 
@@ -448,6 +452,7 @@ class RssInboxItem {
     ),
     slotLength: (json['slotLength'] as num?)?.toInt() ?? 1,
     locationName: _nonEmpty(json['locationName'] as String?),
+    description: _nonEmpty(json['description'] as String?),
     imported: json['imported'] as bool? ?? false,
   );
 }

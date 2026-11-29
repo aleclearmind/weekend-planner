@@ -18,6 +18,8 @@ import 'package:weekend_planner/screens/people_page.dart';
 import 'package:weekend_planner/screens/weekends_page.dart';
 
 void main() {
+  final eventYear = DateTime.now().year + 1;
+
   testWidgets('shows the upcoming weekend slots', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final store = await PlannerStore.load();
@@ -250,6 +252,7 @@ void main() {
       startPart: DayPart.night,
       slotLength: 1,
       locationName: 'Via Bellezza 16',
+      description: 'An evening of live music in the courtyard.',
     );
     store.inbox.addAll([
       item('past', 'Past event', addDays(currentWeek, -1)),
@@ -291,6 +294,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Feed entry'), findsOneWidget);
+    expect(
+      find.text('An evening of live music in the courtyard.'),
+      findsOneWidget,
+    );
     expect(find.text('Date used for planning'), findsOneWidget);
     expect(find.text('Source page'), findsOneWidget);
     expect(find.text('Import as activity'), findsOneWidget);
@@ -726,8 +733,12 @@ VERSION:2.0
 X-WR-CALNAME:Neighborhood events
 BEGIN:VEVENT
 UID:concert-1
-DTSTART:20260727T203000
+DTSTART:${eventYear}0727T203000
 SUMMARY:A VERY LOUD CONCERT
+BEGIN:VALARM
+DESCRIPTION:Reminder
+END:VALARM
+DESCRIPTION:Open-air concert with strings\\nBring a blanket.
 LOCATION:Community Hall
 URL:https://example.com/concert
 END:VEVENT
@@ -747,9 +758,13 @@ END:VCALENDAR
     expect(store.feeds.single.kind, FeedKind.ics);
     expect(store.feeds.single.name, 'Neighborhood events');
     expect(store.inbox.single.title, 'A very loud concert');
-    expect(store.inbox.single.eventDate, DateTime(2026, 7, 27, 20, 30));
+    expect(store.inbox.single.eventDate, DateTime(eventYear, 7, 27, 20, 30));
+    expect(
+      store.inbox.single.description,
+      'Open-air concert with strings\nBring a blanket.',
+    );
     final activity = store.importInboxItem(store.inbox.single);
-    expect(activity.startDay, WeekDay.monday);
+    expect(activity.startDay, inferWeekDay(DateTime(eventYear, 7, 27)));
     expect(activity.startPart, DayPart.night);
     expect(activity.location?.name, 'Community Hall');
     expect(activity.url, 'https://example.com/concert');
@@ -767,7 +782,9 @@ END:VCALENDAR
   <channel>
     <item>
       <guid>written</guid>
-      <title>Festival 5 settembre 2026 ore 23:00</title>
+      <description>Festival preview</description>
+      <content:encoded xmlns:content="http://purl.org/rss/1.0/modules/content/"><![CDATA[<p>Outdoor festival &amp; market.</p><p>Doors open at noon.</p>]]></content:encoded>
+      <title>Festival 5 settembre $eventYear ore 23:00</title>
       <link>https://example.com/written</link>
       <pubDate>Thu, 23 Jul 2026 13:05:42 +0000</pubDate>
     </item>
@@ -796,7 +813,7 @@ END:VCALENDAR
 <!doctype html>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Event",
- "name":"A concert","startDate":"2026-09-13 17:30:00",
+ "name":"A concert","startDate":"$eventYear-09-13 17:30:00",
  "location":{"@type":"Place","name":"Community Hall",
              "address":{"streetAddress":"1 Main Street",
                         "addressLocality":"Milan"}}}
@@ -824,12 +841,21 @@ END:VCALENDAR
     final result = await store.refreshFeedsIfDue(maxAge: Duration.zero);
 
     expect(result.checked, 1);
+    expect(
+      store.inbox
+          .firstWhere((item) => item.link.endsWith('/written'))
+          .description,
+      'Outdoor festival & market.\nDoors open at noon.',
+    );
     expect(result.added, 2);
     expect(result.skipped, 1);
     expect(store.inbox, hasLength(2));
     expect(
       store.inbox.map((item) => item.eventDate),
-      containsAll([DateTime(2026, 9, 5, 23), DateTime(2026, 9, 13, 17, 30)]),
+      containsAll([
+        DateTime(eventYear, 9, 5, 23),
+        DateTime(eventYear, 9, 13, 17, 30),
+      ]),
     );
     expect(
       requests.map((uri) => uri.path),
@@ -878,7 +904,7 @@ VERSION:2.0
 X-WR-CALNAME:Events from source
 BEGIN:VEVENT
 UID:event-1
-DTSTART:20260905T230000
+DTSTART:${eventYear}0905T230000
 SUMMARY:Calendar event
 END:VEVENT
 END:VCALENDAR
@@ -979,7 +1005,7 @@ END:VCALENDAR
 <!doctype html>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Event",
- "name":"Bunny Club","startDate":"2026-09-05 23:00:00",
+ "name":"Bunny Club","startDate":"$eventYear-09-05 23:00:00",
  "location":{"@type":"Place","name":"Circolo Magnolia"}}
 </script>
 ''',
@@ -998,7 +1024,7 @@ END:VCALENDAR
       expect(result.added, 1);
       expect(store.feeds.single.url, contains('/eventi/feed/'));
       expect(store.inbox.single.title, 'Bunny club');
-      expect(store.inbox.single.eventDate, DateTime(2026, 9, 5, 23));
+      expect(store.inbox.single.eventDate, DateTime(eventYear, 9, 5, 23));
       expect(store.inbox.single.locationName, 'Circolo Magnolia');
       expect(requests.map((uri) => uri.path), [
         '/',
@@ -1024,7 +1050,7 @@ END:VCALENDAR
     <link>https://bandhi.it/bah/beltrade</link>
     <item>
       <title>OBSESSION</title>
-      <description>Fino a 28 Luglio 2026.</description>
+      <description>Fino a 28 Luglio $eventYear.</description>
     </item>
   </channel>
 </rss>
@@ -1052,7 +1078,7 @@ X-WR-CALNAME:Cinema Beltrade
 X-WR-TIMEZONE:Europe/Rome
 BEGIN:VEVENT
 UID:screening-33837
-DTSTART;TZID=Europe/Rome:20260726T104000
+DTSTART;TZID=Europe/Rome:${eventYear}0726T104000
 SUMMARY:OBSESSION
 LOCATION:Cinema Beltrade\\nVia Nino Oxilia 10, Milano
 URL:https://bandhi.it/bah/beltrade/production/obsession/
@@ -1076,7 +1102,7 @@ END:VCALENDAR
     expect(store.feeds.single.name, 'Cinema Beltrade');
     expect(store.feeds.single.url, endsWith('/beltrade.ics'));
     expect(store.inbox.single.title, 'Obsession');
-    expect(store.inbox.single.eventDate, DateTime(2026, 7, 26, 10, 40));
+    expect(store.inbox.single.eventDate, DateTime(eventYear, 7, 26, 10, 40));
     expect(
       store.inbox.single.locationName,
       'Cinema Beltrade\nVia Nino Oxilia 10, Milano',
@@ -1102,7 +1128,7 @@ END:VCALENDAR
     <link>https://example.com/cinema</link>
     <item>
       <title>A film</title>
-      <description>Fino a 28 Luglio 2026.</description>
+      <description>Fino a 28 Luglio $eventYear.</description>
     </item>
   </channel>
 </rss>
@@ -1141,7 +1167,7 @@ END:VCALENDAR
   <channel>
     <item>
       <guid>changing-event</guid>
-      <title>${includesDate ? 'Concert 5 settembre 2026' : 'Concert'}</title>
+      <title>${includesDate ? 'Concert 5 settembre $eventYear' : 'Concert'}</title>
       <link>https://example.com/concert</link>
       <pubDate>Thu, 23 Jul 2026 13:05:42 +0000</pubDate>
     </item>

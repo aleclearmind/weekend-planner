@@ -42,7 +42,7 @@ Claude Design mockup and runs on Android and the web.
 - Normalizes all-caps RSS titles, carries the entry URL into the activity,
   opens the editor immediately after import, and filters the inbox with
   independently selectable sources and per-source “Only” actions. Inbox
-  entries open into a read-only detail view. The compact inbox hides past
+  entries open into a read-only detail view with the full description when available. The compact inbox hides past
   events, includes available locations, truncates previews to one line, groups
   entries by week, and decodes bytes according to their declared encoding.
 - Infers RSS event dates from explicit event fields, dates written in the

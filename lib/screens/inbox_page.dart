@@ -36,11 +36,10 @@ class _InboxPageState extends State<InboxPage> {
     final visible = currentInbox
         .where((item) => activeFeedIds.contains(item.feedId))
         .toList();
-    final pending = visible.where((item) => !item.imported).length;
     final sourceSummary = activeFeedIds.length == store.feeds.length
-        ? '$pending new from ${store.feeds.length} '
+        ? '${store.feeds.length} '
               '${store.feeds.length == 1 ? 'feed' : 'feeds'}'
-        : '$pending new from ${activeFeedIds.length} of '
+        : '${activeFeedIds.length} of '
               '${store.feeds.length} sources';
     return Column(
       children: [
@@ -205,12 +204,8 @@ class _InboxPageState extends State<InboxPage> {
     final message = result.errors.isNotEmpty
         ? result.errors.join('\n')
         : result.skipped > 0
-        ? '${result.added == 0 ? 'No dated events found.' : '${result.added} new ${result.added == 1 ? 'entry' : 'entries'} added.'} '
-              '${result.skipped} ${result.skipped == 1 ? 'entry was' : 'entries were'} skipped because no event date could be found.'
-        : result.added == 0
-        ? 'Feeds are up to date.'
-        : '${result.added} new '
-              '${result.added == 1 ? 'entry' : 'entries'} added.';
+        ? 'Feeds refreshed. ${result.skipped} ${result.skipped == 1 ? 'entry was' : 'entries were'} skipped because no event date could be found.'
+        : 'Feeds are up to date.';
     _showMessage(context, message);
   }
 
