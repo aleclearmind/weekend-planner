@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:weekend_planner/holidays.dart';
 import 'package:weekend_planner/location_parser.dart';
 import 'package:weekend_planner/main.dart';
 import 'package:weekend_planner/models.dart';
@@ -15,14 +16,22 @@ import 'package:weekend_planner/screens/activity_form_page.dart';
 import 'package:weekend_planner/screens/activity_picker_page.dart';
 import 'package:weekend_planner/screens/inbox_page.dart';
 import 'package:weekend_planner/screens/people_page.dart';
+import 'package:weekend_planner/screens/settings_page.dart';
 import 'package:weekend_planner/screens/weekends_page.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Map<String, HolidayCalendar> calendars;
+  setUpAll(() async {
+    calendars = await HolidayCalendar.load();
+  });
+  Future<PlannerStore> loadStore({http.Client? httpClient}) =>
+      PlannerStore.load(holidayCalendars: calendars, httpClient: httpClient);
   final eventYear = DateTime.now().year + 1;
 
   testWidgets('shows the upcoming weekend slots', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
 
     await tester.pumpWidget(WeekendPlannerApp(store: store));
     await tester.pumpAndSettle();
@@ -35,7 +44,7 @@ void main() {
 
   testWidgets('hides past days from the current weekend', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     final saturday = DateTime(2026, 7, 25, 9);
     final friday = firstRelevantFriday(saturday);
 
@@ -68,7 +77,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
 
     await tester.pumpWidget(MaterialApp(home: ActivityFormPage(store: store)));
     await tester.pumpAndSettle();
@@ -84,7 +93,7 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     store.activities.add(
       ActivityIdea(
         id: 'hike',
@@ -118,7 +127,7 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     final weekStart = firstRelevantWeekStart(
       DateTime.now(),
       store.enabledSlots,
@@ -157,7 +166,7 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     final week = DateTime(2027, 1, 4);
     await tester.pumpWidget(
       MaterialApp(
@@ -178,9 +187,82 @@ void main() {
     expect(store.assignmentAt(week, 1)?.activityId, store.activities.single.id);
   });
 
+  testWidgets('holiday settings support location search and personal dates', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await loadStore();
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(store: store)));
+    await tester.tap(find.text('Holiday location'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Japan');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Japan'));
+    await tester.pumpAndSettle();
+    expect(store.holidayLocation, 'JP');
+    await tester.tap(find.text('Add holiday'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Family day');
+    await tester.tap(find.text('Repeat every year'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(store.customHolidays.single.annual, isTrue);
+    expect(find.text('Family day'), findsOneWidget);
+    await tester.tap(find.byTooltip('Remove Family day'));
+    await tester.pumpAndSettle();
+    expect(store.customHolidays, isEmpty);
+  });
+
+  testWidgets('Milan shows its patron on a weekday without slots', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await loadStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WeekendsPage(store: store, now: DateTime(2026, 12, 7)),
+        ),
+      ),
+    );
+    expect(find.text("Sant'Ambrogio"), findsOneWidget);
+  });
+
+  test('v5 gains Milan and persists location and personal holidays', () async {
+    final oldDatabase = jsonEncode({
+      'schemaVersion': 5,
+      'cachedPeople': ['Ada'],
+    });
+    SharedPreferences.setMockInitialValues({
+      'weekend_planner_state_v5': oldDatabase,
+    });
+    final store = await loadStore();
+    expect(store.holidaysOn(DateTime(2026, 12, 7)), contains("Sant'Ambrogio"));
+    expect(store.cachedPeople, ['Ada']);
+    store.setHolidayLocation('IT');
+    store.addHoliday(CustomHoliday('Day off', DateTime(2026, 12, 7)));
+    store.addHoliday(
+      CustomHoliday('Anniversary', DateTime(2026, 12, 7), annual: true),
+    );
+    final restored = await loadStore();
+    expect(restored.holidayLocation, 'IT');
+    expect(
+      restored.holidaysOn(DateTime(2026, 12, 7)),
+      containsAll(['Day off', 'Anniversary']),
+    );
+    expect(restored.holidaysOn(DateTime(2027, 12, 7)), ['Anniversary']);
+    expect(
+      (await SharedPreferences.getInstance()).getString(
+        'weekend_planner_state_v5',
+      ),
+      oldDatabase,
+    );
+  });
+
   testWidgets('activity picker filters ideas by tag', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     final weekStart = firstRelevantWeekStart(
       DateTime.now(),
       store.enabledSlots,
@@ -228,7 +310,7 @@ void main() {
 
   testWidgets('RSS inbox is compact and grouped by week', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     store.feeds.add(
       const RssFeed(
         id: 'feed',
@@ -308,7 +390,7 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     final eventDate = addDays(dateOnly(DateTime.now()), 7);
     store.feeds.addAll([
       const RssFeed(
@@ -372,7 +454,7 @@ void main() {
     'date, day, and slot rules make incompatible ideas unavailable',
     () async {
       SharedPreferences.setMockInitialValues({});
-      final store = await PlannerStore.load();
+      final store = await loadStore();
       final weekStart = DateTime(2026, 7, 20);
       final idea = ActivityIdea(
         id: 'test',
@@ -421,7 +503,7 @@ void main() {
     'a fresh database contains no sample entries and is versioned',
     () async {
       SharedPreferences.setMockInitialValues({});
-      final store = await PlannerStore.load();
+      final store = await loadStore();
 
       expect(store.activities, isEmpty);
       expect(store.assignments, isEmpty);
@@ -433,51 +515,60 @@ void main() {
     },
   );
 
-  test('schema one migrates through schema five without changing v1', () async {
-    final activity = ActivityIdea(
-      id: 'kept',
-      name: 'Kept activity',
-      rangeKind: DateRangeKind.within,
-      firstDate: DateTime(2027, 1, 1),
-      startPart: DayPart.night,
-      slotLength: 1,
-      people: const [],
-    );
-    final v1Activity = activity.toJson()
-      ..remove('startDay')
-      ..remove('frequencyCounterResetAt')
-      ..remove('tags')
-      ..['needsBooking'] = false;
-    final v1Database = jsonEncode({
-      'schemaVersion': 1,
-      'activities': [v1Activity],
-      'assignments': <String, dynamic>{},
-      'cachedPeople': <String>[],
-      'feeds': <dynamic>[],
-      'inbox': <dynamic>[],
-    });
-    SharedPreferences.setMockInitialValues({
-      'weekend_planner_state_v1': v1Database,
-    });
+  test(
+    'schema one migrates through the current schema without changing v1',
+    () async {
+      final activity = ActivityIdea(
+        id: 'kept',
+        name: 'Kept activity',
+        rangeKind: DateRangeKind.within,
+        firstDate: DateTime(2027, 1, 1),
+        startPart: DayPart.night,
+        slotLength: 1,
+        people: const [],
+      );
+      final v1Activity = activity.toJson()
+        ..remove('startDay')
+        ..remove('frequencyCounterResetAt')
+        ..remove('tags')
+        ..['needsBooking'] = false;
+      final v1Database = jsonEncode({
+        'schemaVersion': 1,
+        'activities': [v1Activity],
+        'assignments': <String, dynamic>{},
+        'cachedPeople': <String>[],
+        'feeds': <dynamic>[],
+        'inbox': <dynamic>[],
+      });
+      SharedPreferences.setMockInitialValues({
+        'weekend_planner_state_v1': v1Database,
+      });
 
-    final store = await PlannerStore.load();
-    final preferences = await SharedPreferences.getInstance();
-    final v5Database =
-        jsonDecode(preferences.getString('weekend_planner_state_v5')!)
-            as Map<String, dynamic>;
+      final store = await loadStore();
+      final preferences = await SharedPreferences.getInstance();
+      final currentDatabase =
+          jsonDecode(preferences.getString('weekend_planner_state_v6')!)
+              as Map<String, dynamic>;
 
-    expect(store.activities.single.id, 'kept');
-    expect(store.activities.single.startDay, isNull);
-    expect(store.activities.single.frequencyCounterResetAt, isNull);
-    expect(store.activities.single.tags, isEmpty);
-    expect(jsonDecode(store.databaseJson())['schemaVersion'], 5);
-    expect(v5Database['schemaVersion'], 5);
-    expect(
-      (v5Database['activities'] as List<dynamic>).single['startDay'],
-      isNull,
-    );
-    expect(preferences.getString('weekend_planner_state_v1'), v1Database);
-  });
+      expect(store.activities.single.id, 'kept');
+      expect(store.activities.single.startDay, isNull);
+      expect(store.activities.single.frequencyCounterResetAt, isNull);
+      expect(store.activities.single.tags, isEmpty);
+      expect(
+        jsonDecode(store.databaseJson())['schemaVersion'],
+        PlannerStore.currentSchemaVersion,
+      );
+      expect(
+        currentDatabase['schemaVersion'],
+        PlannerStore.currentSchemaVersion,
+      );
+      expect(
+        (currentDatabase['activities'] as List<dynamic>).single['startDay'],
+        isNull,
+      );
+      expect(preferences.getString('weekend_planner_state_v1'), v1Database);
+    },
+  );
 
   test('schema two migrates stable slot keys without changing v2', () async {
     final v2Database = jsonEncode({
@@ -499,12 +590,12 @@ void main() {
       'weekend_planner_state_v2': v2Database,
     });
 
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     final preferences = await SharedPreferences.getInstance();
     final migrated = jsonDecode(store.databaseJson()) as Map<String, dynamic>;
     final assignments = migrated['assignments'] as Map<String, dynamic>;
 
-    expect(migrated['schemaVersion'], 5);
+    expect(migrated['schemaVersion'], PlannerStore.currentSchemaVersion);
     expect(assignments.keys, contains('2026-07-25#morning'));
     expect(assignments.keys, contains('2026-07-25#afternoon'));
     expect(
@@ -516,7 +607,7 @@ void main() {
       for (final slot in PlannerSlot.defaults) slot.id,
     ]);
     expect(preferences.getString('weekend_planner_state_v2'), v2Database);
-    expect(preferences.getString('weekend_planner_state_v5'), isNotNull);
+    expect(preferences.getString('weekend_planner_state_v6'), isNotNull);
   });
 
   test('schema three adds empty tags without changing v3', () async {
@@ -546,13 +637,16 @@ void main() {
       'weekend_planner_state_v3': v3Database,
     });
 
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     final preferences = await SharedPreferences.getInstance();
 
     expect(store.activities.single.tags, isEmpty);
-    expect(jsonDecode(store.databaseJson())['schemaVersion'], 5);
+    expect(
+      jsonDecode(store.databaseJson())['schemaVersion'],
+      PlannerStore.currentSchemaVersion,
+    );
     expect(preferences.getString('weekend_planner_state_v3'), v3Database);
-    expect(preferences.getString('weekend_planner_state_v5'), isNotNull);
+    expect(preferences.getString('weekend_planner_state_v6'), isNotNull);
   });
 
   test('schema four removes booking without turning it into a tag', () async {
@@ -580,7 +674,7 @@ void main() {
       'weekend_planner_state_v4': v4Database,
     });
 
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     final preferences = await SharedPreferences.getInstance();
     final migrated = jsonDecode(store.databaseJson()) as Map<String, dynamic>;
     final migratedActivity =
@@ -591,14 +685,14 @@ void main() {
     expect(migratedActivity, isNot(contains('needsBooking')));
     expect(store.activities.single.tags, isNot(contains('booking')));
     expect(preferences.getString('weekend_planner_state_v4'), v4Database);
-    expect(preferences.getString('weekend_planner_state_v5'), isNotNull);
+    expect(preferences.getString('weekend_planner_state_v6'), isNotNull);
   });
 
   testWidgets('activities can be filtered by tag without checkmarks', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     store.activities.addAll([
       ActivityIdea(
         id: 'walk',
@@ -641,7 +735,7 @@ void main() {
 
   test('configured weekday slots keep assignments on stable keys', () async {
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     const mondayNight = PlannerSlot(WeekDay.monday, DayPart.night);
     final weekStart = DateTime(2026, 7, 27);
     final activity = ActivityIdea(
@@ -673,7 +767,7 @@ void main() {
 
   testWidgets('a recurring frequency counter can be reset', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
     const activityId = 'weekly-walk';
     store.activities.add(
       ActivityIdea(
@@ -748,7 +842,7 @@ END:VCALENDAR
         headers: {'content-type': 'text/calendar; charset=utf-8'},
       ),
     );
-    final store = await PlannerStore.load(httpClient: client);
+    final store = await loadStore(httpClient: client);
     await store.addFeed('https://example.com/events.ics');
 
     final result = await store.refreshFeedsIfDue(maxAge: Duration.zero);
@@ -835,7 +929,7 @@ END:VCALENDAR
         headers: {'content-type': 'text/html; charset=utf-8'},
       );
     });
-    final store = await PlannerStore.load(httpClient: client);
+    final store = await loadStore(httpClient: client);
     await store.addFeed('https://example.com/events.xml');
 
     final result = await store.refreshFeedsIfDue(maxAge: Duration.zero);
@@ -913,7 +1007,7 @@ END:VCALENDAR
         headers: {'content-type': 'text/calendar; charset=utf-8'},
       );
     });
-    final store = await PlannerStore.load(httpClient: client);
+    final store = await loadStore(httpClient: client);
     final feed = await store.addFeed('https://example.com/');
     store.inbox.add(
       RssInboxItem(
@@ -1016,7 +1110,7 @@ END:VCALENDAR
             return http.Response('Not found', 404);
         }
       });
-      final store = await PlannerStore.load(httpClient: client);
+      final store = await loadStore(httpClient: client);
       await store.addFeed('https://www.circolomagnolia.it/');
 
       final result = await store.refreshFeedsIfDue(maxAge: Duration.zero);
@@ -1092,7 +1186,7 @@ END:VCALENDAR
           return http.Response('Not found', 404);
       }
     });
-    final store = await PlannerStore.load(httpClient: client);
+    final store = await loadStore(httpClient: client);
     await store.addFeed('https://bandhi.it/bah/beltrade/upcoming_events');
 
     final result = await store.refreshFeedsIfDue(maxAge: Duration.zero);
@@ -1143,7 +1237,7 @@ END:VCALENDAR
           headers: {'content-type': 'text/html; charset=utf-8'},
         );
       });
-      final store = await PlannerStore.load(httpClient: client);
+      final store = await loadStore(httpClient: client);
       await store.addFeed('https://example.com/upcoming_events');
 
       final result = await store.refreshFeedsIfDue(maxAge: Duration.zero);
@@ -1190,7 +1284,7 @@ END:VCALENDAR
           headers: {'content-type': 'text/html; charset=utf-8'},
         );
       });
-      final store = await PlannerStore.load(httpClient: client);
+      final store = await loadStore(httpClient: client);
       await store.addFeed('https://example.com/events.xml');
       await store.refreshFeedsIfDue(maxAge: Duration.zero);
       expect(store.inbox, hasLength(1));
@@ -1206,7 +1300,7 @@ END:VCALENDAR
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final store = await PlannerStore.load();
+    final store = await loadStore();
 
     await tester.pumpWidget(
       MaterialApp(

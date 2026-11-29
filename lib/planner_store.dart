@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xml/xml.dart';
 
+import 'holidays.dart';
 import 'models.dart';
 import 'platform/platform_services.dart';
 
@@ -60,10 +61,11 @@ class _DiscoveredFeedLink {
 }
 
 class PlannerStore extends ChangeNotifier {
-  PlannerStore._(this._preferences, this._httpClient);
+  PlannerStore._(this._preferences, this._httpClient, this.holidayCalendars);
 
-  static const currentSchemaVersion = 5;
-  static const _storageKey = 'weekend_planner_state_v5';
+  static const currentSchemaVersion = 6;
+  static const _storageKey = 'weekend_planner_state_v6';
+  static const _legacyStorageKeyV5 = 'weekend_planner_state_v5';
   static const _legacyStorageKeyV4 = 'weekend_planner_state_v4';
   static const _legacyStorageKeyV3 = 'weekend_planner_state_v3';
   static const _legacyStorageKeyV2 = 'weekend_planner_state_v2';
@@ -75,6 +77,9 @@ class PlannerStore extends ChangeNotifier {
       '(KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36';
 
   final SharedPreferences _preferences;
+  final Map<String, HolidayCalendar> holidayCalendars;
+  String holidayLocation = HolidayCalendar.milan;
+  List<CustomHoliday> customHolidays = [];
   final http.Client? _httpClient;
   Timer? _feedRefreshTimer;
 
@@ -94,12 +99,20 @@ class PlannerStore extends ChangeNotifier {
   final Map<String, String> _calendarSlotTitles = {};
   final Map<String, _LinkedEventData> _linkedPageEventData = {};
 
-  static Future<PlannerStore> load({http.Client? httpClient}) async {
+  static Future<PlannerStore> load({
+    http.Client? httpClient,
+    Map<String, HolidayCalendar>? holidayCalendars,
+  }) async {
     final preferences = await SharedPreferences.getInstance();
-    final store = PlannerStore._(preferences, httpClient);
+    final store = PlannerStore._(
+      preferences,
+      httpClient,
+      holidayCalendars ?? await HolidayCalendar.load(),
+    );
     final currentEncoded = preferences.getString(_storageKey);
     final encoded =
         currentEncoded ??
+        preferences.getString(_legacyStorageKeyV5) ??
         preferences.getString(_legacyStorageKeyV4) ??
         preferences.getString(_legacyStorageKeyV3) ??
         preferences.getString(_legacyStorageKeyV2) ??
@@ -158,6 +171,13 @@ class PlannerStore extends ChangeNotifier {
         case 4:
           database = _migrateV4ToV5(database);
           version = 5;
+        case 5:
+          database['settings'] = {
+            ...?database['settings'] as Map<String, dynamic>?,
+            'holidayLocation': HolidayCalendar.milan,
+            'customHolidays': [],
+          };
+          version = 6;
         default:
           throw StateError(
             'No migration registered for database schema $version.',
@@ -292,6 +312,31 @@ class PlannerStore extends ChangeNotifier {
       if (activity.id == id) return activity;
     }
     return null;
+  }
+
+  List<String> holidaysOn(DateTime date) => {
+    if (holidayCalendars[holidayLocation]?.days[isoDate(date)]
+        case final String name)
+      name,
+    for (final holiday in customHolidays)
+      if (holiday.occursOn(date)) holiday.name,
+  }.toList();
+
+  void setHolidayLocation(String id) {
+    if (!holidayCalendars.containsKey(id) || id == holidayLocation) return;
+    holidayLocation = id;
+    _changed();
+  }
+
+  void addHoliday(CustomHoliday holiday) {
+    customHolidays.add(holiday);
+    customHolidays.sort((a, b) => a.date.compareTo(b.date));
+    _changed();
+  }
+
+  void removeHoliday(CustomHoliday holiday) {
+    customHolidays.remove(holiday);
+    _changed();
   }
 
   SlotAssignment? assignmentAt(DateTime weekStart, int slotIndex) =>
@@ -1001,6 +1046,8 @@ class PlannerStore extends ChangeNotifier {
     'inbox': inbox.map((item) => item.toJson()).toList(),
     'settings': {
       'calendarEnabled': calendarEnabled,
+      'holidayLocation': holidayLocation,
+      'customHolidays': customHolidays.map((item) => item.toJson()).toList(),
       'enabledSlots': enabledSlots.map((slot) => slot.id).toList(),
       'calendarSelectionInitialized': calendarSelectionInitialized,
       'includedCalendarIds': includedCalendarIds.toList()..sort(),
@@ -1041,6 +1088,15 @@ class PlannerStore extends ChangeNotifier {
         .toList();
     final settings = json['settings'];
     if (settings is Map<String, dynamic>) {
+      final location = settings['holidayLocation'];
+      if (location is String && holidayCalendars.containsKey(location)) {
+        holidayLocation = location;
+      }
+      customHolidays =
+          (settings['customHolidays'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(CustomHoliday.fromJson)
+              .toList();
       calendarEnabled = settings['calendarEnabled'] as bool? ?? false;
       final restoredSlots =
           (settings['enabledSlots'] as List<dynamic>? ?? const [])

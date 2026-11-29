@@ -51,6 +51,8 @@
           root = ./.;
           fileset = lib.fileset.unions [
             ./android
+            ./assets/holidays.json
+            ./assets/holidays-LICENSE.txt
             ./lib
             ./web
             ./analysis_options.yaml
@@ -418,6 +420,18 @@
           type = "app";
           program = "${serveWeb}/bin/weekend-planner";
           meta.description = "Serve Weekend Planner with its RSS proxy";
+        };
+        apps.update-holidays = {
+          type = "app";
+          program = lib.getExe (pkgs.writeShellApplication {
+            name = "update-holidays";
+            runtimeInputs = [ (pkgs.python3.withPackages (ps: [ ps.holidays ])) ];
+            text = ''
+              python3 ${./tool/generate_holidays.py} \
+                ${pkgs.isocodes}/share/iso-codes/json/iso_3166-1.json assets/holidays.json
+            '';
+          });
+          meta.description = "Refresh the bundled public holiday calendars";
         };
         devShells.default = pkgs.mkShell {
           packages = [

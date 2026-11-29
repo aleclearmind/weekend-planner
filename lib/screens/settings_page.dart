@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
+import '../holidays.dart';
 import '../models.dart';
 import '../planner_store.dart';
 import '../platform/platform_services.dart';
@@ -57,6 +58,54 @@ class SettingsPage extends StatelessWidget {
                       builder: (_) => EventLogPage(store: store),
                     ),
                   ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const SectionLabel('Holidays'),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.public),
+                  title: const Text('Holiday location'),
+                  subtitle: Text(
+                    store.holidayCalendars[store.holidayLocation]!.name,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    final id = await showSearch<String?>(
+                      context: context,
+                      delegate: _HolidayLocationSearch(store),
+                    );
+                    if (id != null) store.setHolidayLocation(id);
+                  },
+                ),
+                for (final holiday in store.customHolidays)
+                  ListTile(
+                    title: Text(holiday.name),
+                    subtitle: Text(
+                      holiday.annual
+                          ? 'Every year on ${holiday.date.day} ${monthNames[holiday.date.month - 1]}'
+                          : isoDate(holiday.date),
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'Remove ${holiday.name}',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => store.removeHoliday(holiday),
+                    ),
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.add),
+                  title: const Text('Add holiday'),
+                  onTap: () async {
+                    final holiday = await showDialog<CustomHoliday>(
+                      context: context,
+                      builder: (_) => const _AddHolidayDialog(),
+                    );
+                    if (holiday != null) store.addHoliday(holiday);
+                  },
                 ),
               ],
             ),
@@ -278,5 +327,124 @@ class _DaySlotSelector extends StatelessWidget {
         ),
       ],
     ),
+  );
+}
+
+class _HolidayLocationSearch extends SearchDelegate<String?> {
+  _HolidayLocationSearch(this.store)
+    : super(searchFieldLabel: 'Search locations');
+
+  final PlannerStore store;
+
+  @override
+  Widget buildLeading(BuildContext context) =>
+      BackButton(onPressed: () => close(context, null));
+
+  @override
+  List<Widget> buildActions(BuildContext context) => [
+    if (query.isNotEmpty)
+      IconButton(
+        tooltip: 'Clear search',
+        icon: const Icon(Icons.clear),
+        onPressed: () => query = '',
+      ),
+  ];
+
+  @override
+  Widget buildSuggestions(BuildContext context) => buildResults(context);
+
+  @override
+  Widget buildResults(BuildContext context) {
+    final search = query.trim().toLowerCase();
+    final places =
+        store.holidayCalendars.entries
+            .where(
+              (entry) =>
+                  entry.value.name.toLowerCase().contains(search) ||
+                  entry.key.toLowerCase() == search,
+            )
+            .toList()
+          ..sort((a, b) => a.value.name.compareTo(b.value.name));
+    if (places.isEmpty) {
+      return const Center(child: Text('No matching locations'));
+    }
+    return ListView.builder(
+      itemCount: places.length,
+      itemBuilder: (context, index) {
+        final place = places[index];
+        return ListTile(
+          title: Text(place.value.name),
+          trailing: place.key == store.holidayLocation
+              ? const Icon(Icons.check)
+              : null,
+          onTap: () => close(context, place.key),
+        );
+      },
+    );
+  }
+}
+
+class _AddHolidayDialog extends StatefulWidget {
+  const _AddHolidayDialog();
+
+  @override
+  State<_AddHolidayDialog> createState() => _AddHolidayDialogState();
+}
+
+class _AddHolidayDialogState extends State<_AddHolidayDialog> {
+  String _name = '';
+  DateTime _date = dateOnly(DateTime.now());
+  bool _annual = false;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Add holiday'),
+    scrollable: true,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Holiday name'),
+          onChanged: (value) => setState(() => _name = value.trim()),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Date'),
+          subtitle: Text(isoDate(_date)),
+          trailing: const Icon(Icons.calendar_month_outlined),
+          onTap: () async {
+            final date = await showDatePicker(
+              context: context,
+              initialDate: _date,
+              firstDate: DateTime(1900),
+              lastDate: DateTime(2200, 12, 31),
+            );
+            if (mounted && date != null) setState(() => _date = date);
+          },
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Repeat every year'),
+          value: _annual,
+          onChanged: (value) => setState(() => _annual = value),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: _name.isEmpty
+            ? null
+            : () => Navigator.pop(
+                context,
+                CustomHoliday(_name, _date, annual: _annual),
+              ),
+        child: const Text('Add'),
+      ),
+    ],
   );
 }

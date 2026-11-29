@@ -33,8 +33,17 @@ class _WeekendsPageState extends State<WeekendsPage> {
     final now = widget.now ?? DateTime.now();
     final today = dateOnly(now);
     final currentWeek = weekStartFor(today);
-    final firstWeek = firstRelevantWeekStart(now, widget.store.enabledSlots);
-    final initialWeekOffset = firstWeek.difference(currentWeek).inDays ~/ 7;
+    final hasHoliday = WeekDay.values
+        .skip(today.weekday - 1)
+        .any(
+          (day) => widget.store
+              .holidaysOn(addDays(currentWeek, day.index))
+              .isNotEmpty,
+        );
+    final firstWeek = hasHoliday
+        ? currentWeek
+        : firstRelevantWeekStart(now, widget.store.enabledSlots);
+    final initialWeekOffset = firstWeek == currentWeek ? 0 : 1;
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(20, 2, 20, 28),
       itemCount: _weeksShown + 1,
@@ -130,7 +139,8 @@ class _WeekendSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final days = <({String name, DateTime date, List<int> slotIndexes})>[
       for (final day in WeekDay.values)
-        if (store.enabledSlots.any((slot) => slot.weekDay == day))
+        if (store.enabledSlots.any((slot) => slot.weekDay == day) ||
+            store.holidaysOn(addDays(weekStart, day.index)).isNotEmpty)
           (
             name: weekDayLabel(day),
             date: addDays(weekStart, day.index),
@@ -240,6 +250,17 @@ class _DayGroup extends StatelessWidget {
           ],
         ),
       ),
+      for (final holiday in store.holidaysOn(date))
+        Padding(
+          padding: const EdgeInsets.fromLTRB(3, 0, 3, 6),
+          child: Text(
+            holiday,
+            style: const TextStyle(
+              color: AppColors.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
       ClipRRect(
         borderRadius: BorderRadius.circular(15),
         child: Column(

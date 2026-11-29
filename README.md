@@ -17,6 +17,11 @@ Claude Design mockup and runs on Android and the web.
 - Starts with Friday night plus Saturday and Sunday, and lets every
   morning/afternoon/night slot from Monday through Sunday be enabled or
   disabled in Settings. Days that have already passed are hidden.
+- Shows offline public holidays for a searchable location, including weekdays
+  outside your planner slots. Milan is the default and includes Sant’Ambrogio
+  on December 7. Add one-off or annual personal holidays in Settings.
+  The bundled 2025–2035 calendars come from [python-holidays](https://holidays.readthedocs.io/).
+  Regenerate them with `nix run path:.#update-holidays`.
 - Assigns compatible activity ideas across one or more consecutive slots.
 - Keeps a read-only activity view with every past and upcoming assignment.
 - Supports recurring activities with an optional desired frequency, overdue
@@ -61,13 +66,14 @@ Claude Design mockup and runs on Android and the web.
   event beside otherwise available slots. Calendar contents stay outside the
   planner database and its exports.
 
-The database schema is currently version `5`. The stored document carries that
+The database schema is currently version `6`. The stored document carries that
 version explicitly, and loading always runs through the migration pipeline.
 Every older schema remains untouched under its original storage key. The
 v2→v3 migration converts numeric weekend assignment positions to stable
 date/time keys and adds configurable weekly slots, feed kinds, and Android
 calendar filters. Schema v4 adds activity tags; schema v5 removes the former
-booking flag without converting it into a tag.
+booking flag without converting it into a tag. Schema v6 adds holiday settings
+and optional feed entry descriptions.
 
 CalDAV synchronization is deliberately left for a later iteration.
 
